@@ -1,3 +1,4 @@
+{# v1.0 – 25/12/2026 – Modification – Masquage des actions pour le rôle lecteur #}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -107,7 +108,9 @@
 
             <nav>
                 <a href="/" class="btn-green">🏠 Accueil</a>
+                {% if est_admin %}
                 <a href="/ajout" class="btn-green"><span>+</span> Ajouter</a>
+                {% endif %}
                 {% if session.get('logged_in') %}
                     <a href="/logout" class="btn-logout">🚪 Déconnexion</a>
                 {% endif %}
