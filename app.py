@@ -2,12 +2,13 @@
 #
 #  Version 2.0
 #   07/05/2026  ajout de la route Warmup pour generation de trafic
+#  v2.1 – 25/12/2026 – Modification – Ajout du rôle lecteur (lecture seule)
 #
 #
 #
 import os
 from datetime import timedelta
-from flask import Flask, render_template, request, redirect, url_for, flash, session, send_file
+from flask import Flask, render_template, request, redirect, url_for, flash, session, send_file, g
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from io import BytesIO
@@ -40,13 +41,38 @@ def get_db_connection():
     )
 
 # --- SÉCURITÉ ---
+# Pages autorisées au rôle "lecteur". Toute autre page est réservée aux admins.
+ROUTES_LECTEUR = {'index', 'afficher_recette', 'rechercher_recette', 'logout'}
+
+def lire_role(username):
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute('SELECT role FROM users WHERE username = %s', (username,))
+            user = cur.fetchone()
+    return user['role'] if user else None
+
 @app.before_request
 def check_login():
     exempt_routes = ['login', 'static', 'ping', 'keepalive', 'warmup']
     if request.endpoint in exempt_routes:
         return None
-    if not session.get('logged_in'):
+    if not session.get('logged_in') or not session.get('username'):
+        session.clear()
         return redirect(url_for('login'))
+
+    # Rôle relu à chaque requête : un compte supprimé ou modifié est pris en compte immédiatement
+    g.role = lire_role(session['username'])
+    if g.role is None:
+        session.clear()
+        return redirect(url_for('login'))
+
+    if g.role != 'admin' and request.endpoint not in ROUTES_LECTEUR:
+        flash("Votre compte est en lecture seule.", "danger")
+        return redirect(url_for('index'))
+
+@app.context_processor
+def injecter_droits():
+    return {'est_admin': g.get('role') == 'admin'}
 
 #------route pour maintenir render actif---------
 @app.route('/ping')
@@ -108,6 +134,7 @@ def login():
             if user:
                 session.clear()
                 session['logged_in'] = True
+                session['username'] = user['username']
                 session.permanent = True
                 return redirect(url_for('index'))
             flash('Identifiants incorrects', 'danger')
